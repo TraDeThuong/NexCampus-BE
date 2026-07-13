@@ -106,6 +106,14 @@ export const swaggerSpec = {
           roleId: { type: "string", format: "uuid" },
         },
       },
+      ChangePasswordBody: {
+        type: "object",
+        required: ["currentPassword", "newPassword"],
+        properties: {
+          currentPassword: { type: "string", example: "OldPass@123" },
+          newPassword: { type: "string", minLength: 8, example: "NewPass@456" },
+        },
+      },
       // ─── Auth ─────────────────────────────────────────────────────────────
       LoginBody: {
         type: "object",
@@ -138,6 +146,25 @@ export const swaggerSpec = {
         required: ["refreshToken"],
         properties: {
           refreshToken: { type: "string" },
+        },
+      },
+      ForgotPasswordBody: {
+        type: "object",
+        required: ["email"],
+        properties: {
+          email: {
+            type: "string",
+            format: "email",
+            example: "user@nexcampus.local",
+          },
+        },
+      },
+      ResetPasswordBody: {
+        type: "object",
+        required: ["token", "password"],
+        properties: {
+          token: { type: "string", example: "39bdf11f..." },
+          password: { type: "string", example: "NewPassword@123" },
         },
       },
       // ─── Application ──────────────────────────────────────────────────────
@@ -1086,6 +1113,81 @@ export const swaggerSpec = {
         },
       },
     },
+    "/auth/forgot-password": {
+      post: {
+        tags: ["Auth"],
+        summary: "Yêu cầu khôi phục mật khẩu",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ForgotPasswordBody" },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: "Yêu cầu khôi phục mật khẩu đã được tiếp nhận",
+            content: {
+              "application/json": {
+                schema: {
+                  allOf: [
+                    { $ref: "#/components/schemas/SuccessResponse" },
+                    {
+                      type: "object",
+                      properties: { message: { type: "string" } },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+          404: { $ref: "#/components/responses/NotFound" },
+          422: { $ref: "#/components/responses/Validation" },
+        },
+      },
+    },
+    "/auth/reset-password": {
+      post: {
+        tags: ["Auth"],
+        summary: "Đặt lại mật khẩu mới",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ResetPasswordBody" },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: "Đặt lại mật khẩu thành công",
+            content: {
+              "application/json": {
+                schema: {
+                  allOf: [
+                    { $ref: "#/components/schemas/SuccessResponse" },
+                    {
+                      type: "object",
+                      properties: { message: { type: "string" } },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+          400: {
+            description: "Token không hợp lệ hoặc đã hết hạn",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ErrorResponse" },
+              },
+            },
+          },
+          422: { $ref: "#/components/responses/Validation" },
+        },
+      },
+    },
 
     // ─── Users ───────────────────────────────────────────────────────────────
     "/users": {
@@ -1285,6 +1387,42 @@ export const swaggerSpec = {
           422: { $ref: "#/components/responses/Validation" },
         },
       },
+      delete: {
+        tags: ["Users"],
+        summary: "Xóa tài khoản người dùng (Admin only)",
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            in: "path",
+            name: "id",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+        ],
+        responses: {
+          200: {
+            description: "Xóa tài khoản thành công",
+            content: {
+              "application/json": {
+                schema: {
+                  allOf: [
+                    { $ref: "#/components/schemas/SuccessResponse" },
+                    {
+                      type: "object",
+                      properties: {
+                        data: { $ref: "#/components/schemas/User" },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+          401: { $ref: "#/components/responses/Unauthorized" },
+          403: { $ref: "#/components/responses/Forbidden" },
+          404: { $ref: "#/components/responses/NotFound" },
+        },
+      },
     },
     "/users/avatar": {
       post: {
@@ -1340,6 +1478,50 @@ export const swaggerSpec = {
             },
           },
           401: { $ref: "#/components/responses/Unauthorized" },
+        },
+      },
+    },
+    "/users/change-password": {
+      patch: {
+        tags: ["Users"],
+        summary: "Đổi mật khẩu cho tài khoản đang đăng nhập",
+        security: [{ BearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ChangePasswordBody" },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: "Đổi mật khẩu thành công",
+            content: {
+              "application/json": {
+                schema: {
+                  allOf: [
+                    { $ref: "#/components/schemas/SuccessResponse" },
+                    {
+                      type: "object",
+                      properties: { message: { type: "string" } },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+          400: {
+            description: "Mật khẩu hiện tại không đúng",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ErrorResponse" },
+              },
+            },
+          },
+          401: { $ref: "#/components/responses/Unauthorized" },
+          404: { $ref: "#/components/responses/NotFound" },
+          422: { $ref: "#/components/responses/Validation" },
         },
       },
     },

@@ -1,12 +1,22 @@
+import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { AuthRepository } from "./auth.repository";
 import { AppError } from "../../common/errors/app-error";
 import { ERROR_CODE } from "../../common/errors/error-code";
 import { jwtConfig } from "../../config/jwt.config";
-import { LoginDto, LoginResponseDto, AuthTokensDto, MeDto } from "./auth.dto";
+import { envConfig } from "../../config/env.config";
+import {
+  LoginDto,
+  LoginResponseDto,
+  AuthTokensDto,
+  MeDto,
+  ForgotPasswordDto,
+  ResetPasswordDto,
+} from "./auth.dto";
 import { ActivityLogService } from "../activity-logs/activity-log.service";
 import { ACTIVITY_ACTIONS } from "../../common/constants/activity-log.constant";
+import { EmailService } from "../../common/services/email.service";
 
 export class AuthService {
   private readonly repository = new AuthRepository();
@@ -185,7 +195,9 @@ export class AuthService {
       fullName: user.fullName,
       role: user.role.name,
       isActive: user.isActive,
+      avatarUrl: user.avatarUrl,
       createdAt: user.createdAt,
+      updatedAt: user.updatedAt,
     };
   }
 
@@ -222,7 +234,92 @@ export class AuthService {
       fullName: updatedUser.fullName,
       role: updatedUser.role.name,
       isActive: updatedUser.isActive,
+      avatarUrl: updatedUser.avatarUrl,
       createdAt: updatedUser.createdAt,
+      updatedAt: updatedUser.updatedAt,
     };
+  }
+
+  async forgotPassword(data: ForgotPasswordDto): Promise<void> {
+    const { email } = data;
+
+    try {
+      const user = await this.repository.findByEmail(email);
+
+      if (!user) {
+        return;
+      }
+
+      if (!user.isActive) {
+        return;
+      }
+
+      const token = crypto.randomBytes(32).toString("hex");
+      const expiresAt = new Date(Date.now() + 3600000);
+
+      await this.repository.updateResetToken(user.id, token, expiresAt);
+
+      const resetLink = `${envConfig.app.baseUrl}/reset-password?token=${token}`;
+
+      const emailSubject = "[NexCampus] Khôi phục mật khẩu";
+      const emailContent = `
+        Bạn đã yêu cầu khôi phục mật khẩu tài khoản NexCampus.<br/>
+        Vui lòng nhấn vào liên kết dưới đây để đặt lại mật khẩu mới (liên kết có hiệu lực trong 1 giờ):<br/>
+        <p style="margin: 16px 0;">
+          <a href="${resetLink}" style="display:inline-block;background-color:#4f46e5;color:#ffffff;padding:10px 20px;text-decoration:none;border-radius:4px;font-weight:bold;">Đặt lại mật khẩu</a>
+        </p>
+        Hoặc sao chép liên kết này vào trình duyệt:<br/>
+        <a href="${resetLink}">${resetLink}</a>
+      `;
+
+      try {
+        await EmailService.sendMail(user.email, emailSubject, emailContent);
+      } catch (emailError) {
+        console.error(`[AuthService] Failed to send forgot-password email to ${email}:`, emailError);
+      }
+
+      try {
+        await this.activityLogService.log(
+          user.id,
+          ACTIVITY_ACTIONS.FORGOT_PASSWORD,
+          `Người dùng ${user.fullName || user.email} đã yêu cầu đặt lại mật khẩu`
+        );
+      } catch (logError) {
+        console.error("[AuthService] Failed to write forgot-password activity log:", logError);
+      }
+    } catch (error) {
+      console.error("[AuthService] forgotPassword unexpected error:", error);
+      throw new AppError("Internal server error", 500, ERROR_CODE.INTERNAL_SERVER_ERROR);
+    }
+  }
+
+  async resetPassword(data: ResetPasswordDto): Promise<void> {
+    const { token, password } = data;
+    const user = await this.repository.findByResetToken(token);
+
+    if (!user) {
+      throw new AppError(
+        "Invalid or expired password reset token",
+        400,
+        ERROR_CODE.TOKEN_INVALID,
+      );
+    }
+
+    if (!user.resetPasswordExpires || user.resetPasswordExpires < new Date()) {
+      throw new AppError(
+        "Password reset token has expired",
+        400,
+        ERROR_CODE.TOKEN_EXPIRED,
+      );
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    await this.repository.updatePassword(user.id, passwordHash);
+
+    await this.activityLogService.log(
+      user.id,
+      ACTIVITY_ACTIONS.RESET_PASSWORD,
+      `Người dùng ${user.fullName || user.email} đã đặt lại mật khẩu thành công`
+    );
   }
 }

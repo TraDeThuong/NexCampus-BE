@@ -14,7 +14,9 @@ export interface MeDto {
   fullName: string | null;
   role: string;
   isActive: boolean;
+  avatarUrl: string | null;
   createdAt: Date;
+  updatedAt: Date;
 }
 
 export interface LoginResponseDto {
@@ -27,3 +29,13 @@ export interface LoginResponseDto {
     role: string;
   };
 }
+
+export interface ForgotPasswordDto {
+  email: string;
+}
+
+export interface ResetPasswordDto {
+  token: string;
+  password: string;
+}
+
